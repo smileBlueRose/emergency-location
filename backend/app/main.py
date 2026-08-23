@@ -33,13 +33,13 @@ configure_logger(main_app)
 main_app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",                # local Vite
-        "http://127.0.0.1:5173",                # localVite
-        "https://emergency-location.com,
+        "http://localhost:5173",  # local Vite
+        "http://127.0.0.1:5173",  # localVite
+        "https://emergency-location.com",
         "https://www.emergency-location.com",
-        "capacitor://localhost",                # iOS — Capacitor
-        "http://localhost",                     # Android — Capacitor
-        "https://localhost",                    # HTTPS-schema in Capacitor
+        "capacitor://localhost",  # iOS — Capacitor
+        "http://localhost",  # Android — Capacitor
+        "https://localhost",  # HTTPS-schema in Capacitor
     ],
     allow_credentials=True,
     allow_methods=["*"],
