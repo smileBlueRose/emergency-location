@@ -103,6 +103,10 @@ class WhatsAppConfig(BaseModel):
     graph_api: GraphApi
 
 
+class Redis(BaseModel):
+    url: str
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(ENV_DIR / ".env.template", ENV_DIR / ".env"),
@@ -118,6 +122,7 @@ class Settings(BaseSettings):
     whatsapp: WhatsAppConfig
     api_prefix: ApiPrefix = ApiPrefix()
     api_path: ApiPath = ApiPath()
+    redis: Redis
 
 
 settings = Settings()  # type: ignore

@@ -23,26 +23,38 @@ from core.config import settings
 from twilio.rest import Client as TwilioClient
 from usecases.photo import UploadPhotoShareUseCase, GetPhotoShareUseCase
 from twilio.http.async_http_client import AsyncTwilioHttpClient
+import asyncio
 
 
 class Dependency:
     _location_ws_gateway: LocationWebSocketGateway | None = None
     _photo_ws_gateway: PhotoWebSocketGateway | None = None
 
-    def location_ws_gateway(self) -> LocationWebSocketGateway:
+    _location_lock = asyncio.Lock()
+    _photo_lock = asyncio.Lock()
+
+    async def location_ws_gateway(self) -> LocationWebSocketGateway:
         if self._location_ws_gateway is None:
-            self._location_ws_gateway = LocationWebSocketGateway()
+            async with self._location_lock:
+                if self._location_ws_gateway is None:
+                    self._location_ws_gateway = LocationWebSocketGateway(
+                        settings.redis.url
+                    )
+                    await self._location_ws_gateway.start()
 
         return self._location_ws_gateway
 
-    def photo_ws_gateway(self) -> PhotoWebSocketGateway:
+    async def photo_ws_gateway(self) -> PhotoWebSocketGateway:
         if self._photo_ws_gateway is None:
-            self._photo_ws_gateway = PhotoWebSocketGateway()
+            async with self._photo_lock:
+                if self._photo_ws_gateway is None:
+                    self._photo_ws_gateway = PhotoWebSocketGateway(settings.redis.url)
+                    await self._photo_ws_gateway.start()
 
         return self._photo_ws_gateway
 
     @staticmethod
-    def submit_location_share_record_usecase(
+    async def submit_location_share_record_usecase(
         session: AsyncSession = Depends(db_helper.session_getter),
     ) -> SubmitLocationShareRecordUseCase:
         request_repo = LocationShareRequestRepository(session)
@@ -50,7 +62,7 @@ class Dependency:
         return SubmitLocationShareRecordUseCase(
             request_repo=request_repo,
             record_repo=record_repo,
-            ws_gateway=dependency.location_ws_gateway(),
+            ws_gateway=await dependency.location_ws_gateway(),
         )
 
     @staticmethod
@@ -104,7 +116,7 @@ class Dependency:
         return UploadPhotoShareUseCase(
             repo=PhotoShareRepository(session),
             gateway=LocalFileStorageGateway(),
-            ws_gateway=dependency.photo_ws_gateway(),
+            ws_gateway=await dependency.photo_ws_gateway(),
         )
 
     @staticmethod

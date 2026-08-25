@@ -1,14 +1,43 @@
-import asyncio
-from typing import Any
 from fastapi import WebSocket
+from typing import Any
+import json
+import asyncio
+import redis.asyncio as redis
 from core.interfaces import WebSocketGateway
 
 
 class RequestWebSocketGateway(WebSocketGateway[int, Any]):
-    __slots__ = ("connections",)
+    __slots__ = ("connections", "redis", "pubsub", "channel", "listener_task")
 
-    def __init__(self) -> None:
+    def __init__(self, redis_url: str, channel: str) -> None:
         self.connections: dict[int, list[WebSocket]] = {}
+        self.redis = redis.from_url(redis_url, decode_responses=True)
+        self.pubsub = self.redis.pubsub()
+        self.channel = channel
+        self.listener_task: asyncio.Task | None = None
+
+    async def start(self) -> None:
+        await self.pubsub.subscribe(self.channel)
+        self.listener_task = asyncio.create_task(self._reader())
+
+    async def stop(self) -> None:
+        if self.listener_task:
+            self.listener_task.cancel()
+        await self.pubsub.unsubscribe(self.channel)
+        await self.redis.close()
+
+    async def _reader(self) -> None:
+        async for message in self.pubsub.listen():
+            if message["type"] != "message":
+                continue
+            payload = json.loads(message["data"])
+            key = payload["key"]
+            data = payload["data"]
+            for websocket in self.connections.get(key, []):
+                try:
+                    await websocket.send_json(data)
+                except Exception:
+                    self.disconnect(key, websocket)
 
     async def connect(self, key: int, websocket: WebSocket) -> None:
         await websocket.accept()
@@ -24,22 +53,14 @@ class RequestWebSocketGateway(WebSocketGateway[int, Any]):
             del self.connections[key]
 
     async def broadcast(self, key: int, data: dict[str, Any]) -> None:
-        targets = list(self.connections.get(key, []))
-        if not targets:
-            return
-
-        async def _safe_send(ws: WebSocket):
-            try:
-                await ws.send_json(data)
-            except Exception:
-                self.disconnect(key, ws)
-
-        await asyncio.gather(*[_safe_send(ws) for ws in targets])
+        await self.redis.publish(self.channel, json.dumps({"key": key, "data": data}))
 
 
 class LocationWebSocketGateway(RequestWebSocketGateway):
-    pass
+    def __init__(self, redis_url: str) -> None:
+        super().__init__(redis_url, "location_channel")
 
 
 class PhotoWebSocketGateway(RequestWebSocketGateway):
-    pass
+    def __init__(self, redis_url: str) -> None:
+        super().__init__(redis_url, "photo_channel")
