@@ -13,6 +13,14 @@ services:
     volumes:
       - db_data:/var/lib/postgresql
 
+  redis:
+    image: docker.io/library/redis:7
+    container_name: emergency-location-redis
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+
   backend:
     image: docker.io/smilekundev/emergency-location:latest
     container_name: backend
@@ -35,3 +43,5 @@ secrets:
 volumes:
   db_data:
     name: emergency_location_postgres_data
+  redis_data:
+    name: emergency_location_redis_data
