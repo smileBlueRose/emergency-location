@@ -4,6 +4,7 @@ on:
   push:
     branches: [ main ]
     paths: [ "backend/**", ".github/workflows/backend_deploy.yml" ]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -32,8 +33,7 @@ jobs:
       - name: Build image
         run: |
           cd backend
-          podman build -t emergency-location .
-          podman tag emergency-location docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location:latest
+          podman build -t docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location:${{ github.sha }} .
 
       - name: Login to Docker Hub
         uses: docker/login-action@v4
@@ -42,24 +42,30 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Push image
-        run: podman push docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location:latest
+        run: podman push docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location:${{ github.sha }}
 
-      - name: Copy compose.yml to server
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    needs: [test, build]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Copy deploy files to server
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USERNAME }}
           key: ${{ secrets.SERVER_SSH }}
+          passphrase: ${{ secrets.SERVER_SSH_PASSPHRASE }}
           port: 22
-          source: "backend/compose.yml"
-          target: "/app"
-          strip_components: 1
+          source: "backend/deploy"
+          target: "/app/deploy"
+          strip_components: 2
+          rm: true
 
-  deploy:
-    runs-on: ubuntu-latest
-    needs: [test, build]
-    steps:
-      - name: Start up the backend and the database
+      - name: Deploy
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -67,9 +73,4 @@ jobs:
           key: ${{ secrets.SERVER_SSH }}
           passphrase: ${{ secrets.SERVER_SSH_PASSPHRASE }}
           port: 22
-          script: |
-            cd /app
-            podman rm -f ${{ vars.BACKEND_CNT_NAME }}
-            podman rmi ${{ vars.BACKEND_IMAGE }}
-            podman pull ${{ vars.BACKEND_IMAGE }}
-            podman-compose --env-file=env/.env up -d
+          script: sh /app/deploy/deploy.sh docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location:${{ github.sha }}

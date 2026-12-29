@@ -152,7 +152,9 @@ activemq-data/
 # Environments
 # env/
 # ENV/
-env/.env
+env/
+media/
+test/images/test_output/
 .envrc
 .venv
 venv/

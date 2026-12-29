@@ -6,6 +6,7 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch:
 
 jobs:
   lint:
@@ -57,6 +58,7 @@ jobs:
 
   deploy-frontend:
     name: Deploy
+    if: github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
 
