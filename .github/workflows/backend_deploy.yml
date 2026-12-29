@@ -1,10 +1,9 @@
-name: CI/CD Workflow
+name: Backend CI
 
 on:
   push:
     branches: [ main ]
     paths: [ "backend/**", ".github/workflows/backend_deploy.yml" ]
-  workflow_dispatch:
 
 jobs:
   test:
@@ -43,34 +42,3 @@ jobs:
 
       - name: Push image
         run: podman push docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location:${{ github.sha }}
-
-  deploy:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    needs: [test, build]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Copy deploy files to server
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USERNAME }}
-          key: ${{ secrets.SERVER_SSH }}
-          passphrase: ${{ secrets.SERVER_SSH_PASSPHRASE }}
-          port: 22
-          source: "backend/deploy"
-          target: "/app/deploy"
-          strip_components: 2
-          rm: true
-
-      - name: Deploy
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USERNAME }}
-          key: ${{ secrets.SERVER_SSH }}
-          passphrase: ${{ secrets.SERVER_SSH_PASSPHRASE }}
-          port: 22
-          script: sh /app/deploy/deploy.sh docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location:${{ github.sha }}

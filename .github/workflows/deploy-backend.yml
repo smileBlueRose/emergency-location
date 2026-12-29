@@ -1,0 +1,64 @@
+name: Deploy backend
+
+# Deploys an image that "Backend CI" already built and pushed; nothing is rebuilt here.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Commit sha to deploy (empty: the latest backend build on main)"
+        required: false
+        default: ""
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve image
+        id: image
+        env:
+          VERSION: ${{ inputs.version }}
+          REPO: docker.io/${{ vars.DOCKERHUB_USERNAME }}/emergency-location
+        run: |
+          if [ -n "$VERSION" ]; then
+            sha=$(git rev-parse --verify "$VERSION^{commit}")
+          else
+            # Same paths as the push filter in backend_deploy.yml: the last commit that got an image
+            sha=$(git log -1 --format=%H -- backend .github/workflows/backend_deploy.yml)
+          fi
+          image="$REPO:$sha"
+          echo "Deploying $image"
+          skopeo inspect --no-tags "docker://$image" > /dev/null \
+            || { echo "::error::Image $image not found: did Backend CI succeed for this commit?"; exit 1; }
+          echo "ref=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Copy deploy files to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USERNAME }}
+          key: ${{ secrets.SERVER_SSH }}
+          passphrase: ${{ secrets.SERVER_SSH_PASSPHRASE }}
+          port: 22
+          source: "backend/deploy"
+          target: "/app/deploy"
+          strip_components: 2
+          rm: true
+
+      - name: Deploy
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USERNAME }}
+          key: ${{ secrets.SERVER_SSH }}
+          passphrase: ${{ secrets.SERVER_SSH_PASSPHRASE }}
+          port: 22
+          script: sh /app/deploy/deploy.sh ${{ steps.image.outputs.ref }}
