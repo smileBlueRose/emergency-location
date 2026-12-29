@@ -1,0 +1,25 @@
+[Unit]
+Description=Emergency Location: backend
+Requires=emergency-db.service emergency-redis.service
+After=emergency-db.service emergency-redis.service
+
+[Container]
+ContainerName=emergency-backend
+# Image= is set by deploy.sh in emergency-backend.container.d/image.conf
+Network=emergency.network
+PublishPort=127.0.0.1:8080:8080
+# Same order as before: later files override earlier ones
+EnvironmentFile=/app/env/.env.template
+EnvironmentFile=/app/env/.env
+EnvironmentFile=/app/env/.env.prod
+Secret=db_password
+Volume=/var/app/media:/backend/media:Z
+Volume=/var/app/logs:/backend/logs:Z
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

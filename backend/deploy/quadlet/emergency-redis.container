@@ -1,0 +1,17 @@
+[Unit]
+Description=Emergency Location: Redis
+
+[Container]
+ContainerName=emergency-redis
+Image=docker.io/library/redis:7
+Network=emergency.network
+NetworkAlias=redis
+PublishPort=127.0.0.1:6379:6379
+Volume=emergency-redis.volume:/data
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
