@@ -55,6 +55,7 @@ def main() -> None:
         port=settings.run.port,
         reload=settings.run.reload,
         workers=settings.run.workers,
+        timeout_worker_healthcheck=30,
         log_config=None,
     )
 
