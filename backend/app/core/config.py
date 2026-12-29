@@ -75,6 +75,7 @@ class PhoneConfig(BaseModel):
 
 class LocationConfig(BaseModel):
     request_ttl: int = 3600
+    daily_request_limit: int = 300  # new share requests per rolling 24 hours
     next_request_wait: int = 3 * 30
 
 

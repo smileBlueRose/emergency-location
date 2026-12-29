@@ -13,6 +13,9 @@ class WhatsAppSendError(Exception): ...
 class InvalidImageError(Exception): ...
 
 
+class DailyRequestLimitExceeded(Exception): ...
+
+
 class PreviousRequestStillActive(Exception):
     __slots__ = ("retry_after",)
 

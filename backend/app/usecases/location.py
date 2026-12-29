@@ -9,7 +9,11 @@ from repositories.location import (
 from models.location import LocationShareRequest, LocationShareRecord
 from services.phone import PhoneService
 from datetime import datetime, UTC, timedelta
-from core.exceptions import NotFoundError, PreviousRequestStillActive
+from core.exceptions import (
+    NotFoundError,
+    PreviousRequestStillActive,
+    DailyRequestLimitExceeded,
+)
 from loguru import logger
 
 from services.sms import SmsService
@@ -46,10 +50,26 @@ class CreateLocationShareRequestUseCase:
                 await self._send_notifications(last_request)
                 return last_request
 
+        await self._check_daily_limit()
         share_request = await self._create_share_request(phone=phone)
         await self._send_notifications(share_request)
 
         return share_request
+
+    async def _check_daily_limit(self) -> None:
+        """:raises DailyRequestLimitExceeded:"""
+        limit = settings.location.daily_request_limit
+        since = datetime.now(tz=UTC) - timedelta(days=1)
+        created = await self._repo.count_created_since(since)
+        if created >= limit:
+            logger.warning(
+                "Daily request limit reached: {} requests in the last 24h, limit={}",
+                created,
+                limit,
+            )
+            raise DailyRequestLimitExceeded(
+                "Daily limit of location share requests reached. Try again later."
+            )
 
     @staticmethod
     def _check_cooldown(last_request: LocationShareRequest) -> None:

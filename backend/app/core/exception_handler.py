@@ -4,6 +4,7 @@ from core.exceptions import (
     InvalidPhoneFormatError,
     InvalidImageError,
     PreviousRequestStillActive,
+    DailyRequestLimitExceeded,
 )
 from fastapi.responses import JSONResponse
 
@@ -36,3 +37,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             content={"detail": str(exc)},
             headers={"Retry-After": str(exc.retry_after)},
         )
+
+    @app.exception_handler(DailyRequestLimitExceeded)
+    async def daily_request_limit_exceeded_handler(
+        request: Request, exc: DailyRequestLimitExceeded
+    ) -> JSONResponse:
+        return JSONResponse(status_code=429, content={"detail": str(exc)})

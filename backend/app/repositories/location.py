@@ -1,6 +1,8 @@
+from datetime import datetime
+
 from models.location import LocationShareRequest, LocationShareRecord
 from typing import TYPE_CHECKING
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +24,14 @@ class LocationShareRequestRepository:
             select(LocationShareRequest).where(LocationShareRequest.id == request_id)
         )
         return result.scalar_one_or_none()
+
+    async def count_created_since(self, since: datetime) -> int:
+        result = await self.session.execute(
+            select(func.count())
+            .select_from(LocationShareRequest)
+            .where(LocationShareRequest.created_at >= since)
+        )
+        return result.scalar_one()
 
     async def get_all(
         self, phone: str, order_by: str | None, limit: int | None
