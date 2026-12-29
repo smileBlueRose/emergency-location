@@ -41,6 +41,14 @@ install_units() {
     printf '[Container]\nImage=%s\n' "$image" > "$QUADLET_DIR/emergency-backend.container.d/image.conf"
 }
 
+# systemctl start/restart a unit; on failure print its journal so the reason shows up in CI logs
+start_unit() {
+    if ! systemctl --user "$1" "$2"; then
+        journalctl --user -u "$2" -n 50 --no-pager || true
+        die "$2 failed to $1"
+    fi
+}
+
 wait_healthy() {
     i=0
     until curl -fsS -o /dev/null http://127.0.0.1:8080/docs; do
@@ -68,8 +76,9 @@ deploy() {
     render_db_env
     install_units "$image"
     systemctl --user daemon-reload
-    systemctl --user start emergency-db emergency-redis
-    systemctl --user restart emergency-backend
+    start_unit start emergency-db
+    start_unit start emergency-redis
+    start_unit restart emergency-backend
     wait_healthy
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $image" >> "$RELEASES"
     prune_images "$image"
