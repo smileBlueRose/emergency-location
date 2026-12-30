@@ -1,0 +1,19 @@
+[Unit]
+Description=Emergency Location: node-exporter (host CPU, RAM, disk, network)
+
+[Container]
+ContainerName=emergency-node-exporter
+Image=docker.io/prom/node-exporter:v1
+# Host network so network stats are the host's; host root read-only for filesystem stats
+Network=host
+Volume=/:/host:ro,rslave
+# Do not relabel the host root for SELinux
+SecurityLabelDisable=true
+Exec=--path.rootfs=/host --web.listen-address=127.0.0.1:9100
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

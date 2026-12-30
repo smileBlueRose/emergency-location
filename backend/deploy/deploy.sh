@@ -11,6 +11,8 @@ APP_DIR=/app
 ENV_DIR=$APP_DIR/env
 RELEASES=$APP_DIR/releases.log
 KEEP_IMAGES=5
+MONITORING_DIR=$APP_DIR/monitoring
+MONITORING_UNITS="emergency-node-exporter emergency-podman-exporter emergency-prometheus emergency-grafana"
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 QUADLET_DIR=$HOME/.config/containers/systemd
 
@@ -34,6 +36,18 @@ render_db_env() {
     printf 'POSTGRES_USER=%s\nPOSTGRES_DB=%s\n' "$db_user" "$db_name" > "$ENV_DIR/db.env"
 }
 
+render_grafana_env() {
+    umask 077
+    printf 'GRAFANA_DB_NAME=%s\n' "$(env_get DB__NAME)" > "$ENV_DIR/grafana.env"
+}
+
+# Copy into the existing directories (not rm + cp): containers bind-mount them,
+# and a recreated directory would leave a running container on the deleted one.
+install_monitoring_config() {
+    mkdir -p "$MONITORING_DIR"
+    cp -R "$SCRIPT_DIR/monitoring/." "$MONITORING_DIR/"
+}
+
 install_units() {
     image=$1
     mkdir -p "$QUADLET_DIR/emergency-backend.container.d"
@@ -47,6 +61,17 @@ start_unit() {
         journalctl --user -u "$2" -n 50 --no-pager || true
         die "$2 failed to $1"
     fi
+}
+
+# Monitoring must never fail a backend deploy: report and go on
+start_monitoring() {
+    systemctl --user enable --now podman.socket || echo "deploy: warning: podman.socket failed to start" >&2
+    for unit in $MONITORING_UNITS; do
+        if ! systemctl --user restart "$unit"; then
+            journalctl --user -u "$unit" -n 30 --no-pager || true
+            echo "deploy: warning: $unit failed to start" >&2
+        fi
+    done
 }
 
 wait_healthy() {
@@ -74,12 +99,15 @@ deploy() {
     echo "deploy: $image"
     podman pull "$image"
     render_db_env
+    render_grafana_env
+    install_monitoring_config
     install_units "$image"
     systemctl --user daemon-reload
     start_unit start emergency-db
     start_unit start emergency-redis
     start_unit restart emergency-backend
     wait_healthy
+    start_monitoring
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $image" >> "$RELEASES"
     prune_images "$image"
     echo "deploy: done"

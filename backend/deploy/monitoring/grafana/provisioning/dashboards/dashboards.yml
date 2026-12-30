@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: emergency-location
+    folder: Emergency Location
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
