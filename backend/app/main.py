@@ -13,6 +13,7 @@ from db import db_helper
 import uvicorn
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
+from prometheus_fastapi_instrumentator import Instrumentator
 
 
 @asynccontextmanager
@@ -28,6 +29,14 @@ main_app.mount(
 
 main_app.include_router(api_router, prefix=settings.api_prefix.self)
 register_exception_handlers(main_app)
+
+Instrumentator(
+    should_group_status_codes=False,
+    should_ignore_untemplated=True,
+    excluded_handlers=[settings.api_prefix.metrics],
+).instrument(main_app).expose(
+    main_app, endpoint=settings.api_prefix.metrics, include_in_schema=False
+)
 configure_logger(main_app)
 
 main_app.add_middleware(

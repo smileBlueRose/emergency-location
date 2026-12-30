@@ -4,10 +4,18 @@ import json
 import asyncio
 import redis.asyncio as redis
 from core.interfaces import WebSocketGateway
+from core import metrics
 
 
 class RequestWebSocketGateway(WebSocketGateway[int, Any]):
-    __slots__ = ("connections", "redis", "pubsub", "channel", "listener_task")
+    __slots__ = (
+        "connections",
+        "redis",
+        "pubsub",
+        "channel",
+        "listener_task",
+        "_connections_gauge",
+    )
 
     def __init__(self, redis_url: str, channel: str) -> None:
         self.connections: dict[int, list[WebSocket]] = {}
@@ -15,6 +23,9 @@ class RequestWebSocketGateway(WebSocketGateway[int, Any]):
         self.pubsub = self.redis.pubsub()
         self.channel = channel
         self.listener_task: asyncio.Task | None = None
+        self._connections_gauge = metrics.websocket_connections.labels(
+            channel=channel.removesuffix("_channel")
+        )
 
     async def start(self) -> None:
         await self.pubsub.subscribe(self.channel)
@@ -42,6 +53,7 @@ class RequestWebSocketGateway(WebSocketGateway[int, Any]):
     async def connect(self, key: int, websocket: WebSocket) -> None:
         await websocket.accept()
         self.connections.setdefault(key, []).append(websocket)
+        self._connections_gauge.inc()
 
     def disconnect(self, key: int, websocket: WebSocket) -> None:
         connections = self.connections.get(key)
@@ -49,6 +61,7 @@ class RequestWebSocketGateway(WebSocketGateway[int, Any]):
             return
         if websocket in connections:
             connections.remove(websocket)
+            self._connections_gauge.dec()
         if not connections:
             del self.connections[key]
 

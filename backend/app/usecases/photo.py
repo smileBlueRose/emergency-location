@@ -7,6 +7,7 @@ from services.image import ImageService
 from loguru import logger
 from core.interfaces import WebSocketGateway
 from typing import Any
+from core import metrics
 
 
 class UploadPhotoShareUseCase:
@@ -40,6 +41,7 @@ class UploadPhotoShareUseCase:
             PhotoShare(request_id=request_id, filename=filename)
         )
         logger.info("Created photo share: id={}", photo_share.id)
+        metrics.photos_uploaded.inc()
 
         await self._broadcast(photo_share)
 

@@ -23,6 +23,7 @@ class RunConfig(BaseModel):
 
 class ApiPrefix(BaseModel):
     media: str = "/media"
+    metrics: str = "/metrics"
     self: str = "/api"
     version: str = "/v1"
     location: str = "/location"

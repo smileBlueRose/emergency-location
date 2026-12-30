@@ -19,6 +19,7 @@ from loguru import logger
 from services.sms import SmsService
 from services.whatsapp import WhatsAppService
 from core.interfaces import WebSocketGateway
+from core import metrics
 
 
 class CreateLocationShareRequestUseCase:
@@ -47,11 +48,13 @@ class CreateLocationShareRequestUseCase:
                     last_request.id,
                     last_request.expired_at,
                 )
+                metrics.location_requests_resent.inc()
                 await self._send_notifications(last_request)
                 return last_request
 
         await self._check_daily_limit()
         share_request = await self._create_share_request(phone=phone)
+        metrics.location_requests_created.inc()
         await self._send_notifications(share_request)
 
         return share_request
@@ -67,6 +70,7 @@ class CreateLocationShareRequestUseCase:
                 created,
                 limit,
             )
+            metrics.location_requests_rejected.labels(reason="daily_limit").inc()
             raise DailyRequestLimitExceeded(
                 "Daily limit of location share requests reached. Try again later."
             )
@@ -84,19 +88,22 @@ class CreateLocationShareRequestUseCase:
                 last_request.id,
                 cooldown_until,
             )
+            metrics.location_requests_rejected.labels(reason="cooldown").inc()
             raise PreviousRequestStillActive(retry_after=(cooldown_until - now).seconds)
 
     async def _send_notifications(self, request: LocationShareRequest) -> None:
         share_url = get_share_request_url(request.id)
 
-        sms = await self._sms_service.send_location_share_request(
-            phone=request.phone, url=share_url
-        )
+        with metrics.track_message_sent("sms"):
+            sms = await self._sms_service.send_location_share_request(
+                phone=request.phone, url=share_url
+            )
         logger.info("Request sms sent: sms_id={}", sms.message_id)
 
-        wa_msg = await self._wa_service.send_location_share_request(
-            phone=request.phone, link=share_url
-        )
+        with metrics.track_message_sent("whatsapp"):
+            wa_msg = await self._wa_service.send_location_share_request(
+                phone=request.phone, link=share_url
+            )
         logger.info("Request whatsapp message sent: msg_id={}", wa_msg.message_id)
 
     async def _create_share_request(self, phone: str) -> LocationShareRequest:
@@ -148,6 +155,7 @@ class SubmitLocationShareRecordUseCase:
             request_id=request_id, latitude=latitude, longitude=longitude
         )
         location_record = await self._record_repo.create(location_record)
+        metrics.location_records.inc()
 
         await self._broadcast(location_record)
 
