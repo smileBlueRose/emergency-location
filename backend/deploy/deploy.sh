@@ -32,12 +32,14 @@ render_db_env() {
     db_user=$(env_get DB__USER)
     db_name=$(env_get DB__NAME)
     [ -n "$db_user" ] && [ -n "$db_name" ] || die "DB__USER / DB__NAME not found in $ENV_DIR"
-    umask 077
+    touch "$ENV_DIR/db.env"
+    chmod 600 "$ENV_DIR/db.env"
     printf 'POSTGRES_USER=%s\nPOSTGRES_DB=%s\n' "$db_user" "$db_name" > "$ENV_DIR/db.env"
 }
 
 render_grafana_env() {
-    umask 077
+    touch "$ENV_DIR/grafana.env"
+    chmod 600 "$ENV_DIR/grafana.env"
     printf 'GRAFANA_DB_NAME=%s\n' "$(env_get DB__NAME)" > "$ENV_DIR/grafana.env"
 }
 
@@ -46,6 +48,9 @@ render_grafana_env() {
 install_monitoring_config() {
     mkdir -p "$MONITORING_DIR"
     cp -R "$SCRIPT_DIR/monitoring/." "$MONITORING_DIR/"
+    # Prometheus (nobody) and Grafana (uid 472) must read them; also fixes files left 0600 earlier
+    find "$MONITORING_DIR" -type d -exec chmod 755 {} +
+    find "$MONITORING_DIR" -type f -exec chmod 644 {} +
 }
 
 install_units() {
